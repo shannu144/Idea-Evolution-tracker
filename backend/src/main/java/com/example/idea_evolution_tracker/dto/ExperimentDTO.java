@@ -16,6 +16,7 @@ public class ExperimentDTO {
     private ExperimentOutcome outcome;
     private LocalDate startDate;
     private LocalDate endDate;
+    private String lessonsLearned;
     private Long versionId;
     private int versionNumber;
 }

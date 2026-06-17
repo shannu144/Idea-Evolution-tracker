@@ -12,9 +12,13 @@ public class WebConfig implements WebMvcConfigurer {
     @Autowired
     private RequestInterceptor requestInterceptor;
 
+    @Autowired
+    private SecurityInterceptor securityInterceptor;
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(requestInterceptor);
+        registry.addInterceptor(securityInterceptor);
     }
 
     @Override

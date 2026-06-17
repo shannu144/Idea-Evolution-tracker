@@ -2,6 +2,7 @@ package com.example.idea_evolution_tracker.controller;
 
 import com.example.idea_evolution_tracker.dto.*;
 import com.example.idea_evolution_tracker.model.IdeaStatus;
+import com.example.idea_evolution_tracker.model.User;
 import com.example.idea_evolution_tracker.service.IdeaService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -48,39 +49,51 @@ public class IdeaController {
     }
 
     @PostMapping
-    public ResponseEntity<IdeaDTO> createIdea(@Valid @RequestBody IdeaCreateRequest request) {
-        IdeaDTO created = ideaService.createIdea(request);
+    public ResponseEntity<IdeaDTO> createIdea(
+            @Valid @RequestBody IdeaCreateRequest request,
+            @RequestAttribute(value = "currentUser", required = false) User currentUser) {
+        IdeaDTO created = ideaService.createIdea(request, currentUser);
         return new ResponseEntity<>(created, HttpStatus.CREATED);
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<IdeaDTO> updateIdeaMetadata(
+    public ResponseEntity<IdeaDTO> updateIdea(
             @PathVariable Long id,
-            @RequestParam String title,
-            @RequestParam String summary,
-            @RequestParam IdeaStatus status,
-            @RequestParam(required = false) String tags) {
-        IdeaDTO updated = ideaService.updateIdeaMetadata(id, title, summary, status, tags);
+            @Valid @RequestBody IdeaDTO dto,
+            @RequestAttribute(value = "currentUser", required = false) User currentUser) {
+        IdeaDTO updated = ideaService.updateIdea(id, dto, currentUser);
         return ResponseEntity.ok(updated);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteIdea(@PathVariable Long id) {
-        ideaService.deleteIdea(id);
+    public ResponseEntity<Void> deleteIdea(
+            @PathVariable Long id,
+            @RequestAttribute(value = "currentUser", required = false) User currentUser) {
+        ideaService.deleteIdea(id, currentUser);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/versions")
     public ResponseEntity<IdeaDTO> evolveIdea(
             @PathVariable Long id,
-            @Valid @RequestBody IdeaVersionRequest request) {
-        IdeaDTO updated = ideaService.evolveIdea(id, request);
+            @Valid @RequestBody IdeaVersionRequest request,
+            @RequestAttribute(value = "currentUser", required = false) User currentUser) {
+        IdeaDTO updated = ideaService.evolveIdea(id, request, currentUser);
         return ResponseEntity.ok(updated);
     }
 
     @DeleteMapping("/{id}/versions/latest")
     public ResponseEntity<IdeaDTO> undoLatestVersion(@PathVariable Long id) {
         IdeaDTO updated = ideaService.undoLatestVersion(id);
+        return ResponseEntity.ok(updated);
+    }
+
+    @PostMapping("/{id}/versions/{versionNumber}/restore")
+    public ResponseEntity<IdeaDTO> restoreVersion(
+            @PathVariable Long id,
+            @PathVariable int versionNumber,
+            @RequestAttribute(value = "currentUser", required = false) User currentUser) {
+        IdeaDTO updated = ideaService.restoreVersion(id, versionNumber, currentUser);
         return ResponseEntity.ok(updated);
     }
 
@@ -93,6 +106,30 @@ public class IdeaController {
     @GetMapping("/improved")
     public ResponseEntity<List<IdeaDTO>> getMostImprovedIdeas() {
         return ResponseEntity.ok(ideaService.getMostImprovedIdeas());
+    }
+
+    @GetMapping("/recycle-bin")
+    public ResponseEntity<Page<IdeaDTO>> getRecycleBin(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("updatedAt").descending());
+        return ResponseEntity.ok(ideaService.getRecycleBin(pageable));
+    }
+
+    @PostMapping("/{id}/recycle-bin/restore")
+    public ResponseEntity<IdeaDTO> restoreFromRecycleBin(
+            @PathVariable Long id,
+            @RequestAttribute(value = "currentUser", required = false) User currentUser) {
+        IdeaDTO restored = ideaService.restoreFromRecycleBin(id, currentUser);
+        return ResponseEntity.ok(restored);
+    }
+
+    @DeleteMapping("/{id}/recycle-bin/purge")
+    public ResponseEntity<Void> purgeIdea(
+            @PathVariable Long id,
+            @RequestAttribute(value = "currentUser", required = false) User currentUser) {
+        ideaService.purgeIdea(id, currentUser);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/stats")

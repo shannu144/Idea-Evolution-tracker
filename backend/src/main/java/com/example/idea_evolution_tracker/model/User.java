@@ -29,6 +29,25 @@ public class User {
     @NotBlank(message = "Email is required")
     @Column(unique = true, nullable = false)
     private String email;
+
+    @Column(nullable = false)
+    private String password;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private UserRole role = UserRole.USER;
+
+    @Builder.Default
+    private int points = 0;
+
+    @Builder.Default
+    private int streakCount = 0;
+
+    private java.time.LocalDate lastActiveDate;
+
+    @Builder.Default
+    private String badges = "";
     
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default

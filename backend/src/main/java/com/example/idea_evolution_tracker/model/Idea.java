@@ -40,6 +40,47 @@ public class Idea {
     @Builder.Default
     private boolean isBookmarked = false;
 
+    @Builder.Default
+    private boolean isPublic = true;
+
+    @Builder.Default
+    private boolean isPinned = false;
+
+    @Builder.Default
+    private boolean isDeleted = false;
+
+    private String category;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private IdeaPriority priority = IdeaPriority.MEDIUM;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private MaturityStage maturityStage = MaturityStage.CONCEPT;
+
+    @Builder.Default
+    private int progressPercentage = 0;
+
+    @Column(columnDefinition = "TEXT")
+    private String swotStrengths;
+
+    @Column(columnDefinition = "TEXT")
+    private String swotWeaknesses;
+
+    @Column(columnDefinition = "TEXT")
+    private String swotOpportunities;
+
+    @Column(columnDefinition = "TEXT")
+    private String swotThreats;
+
+    @Column(columnDefinition = "TEXT")
+    private String riskAssessment;
+
+    private String estimatedEffort;
+
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 

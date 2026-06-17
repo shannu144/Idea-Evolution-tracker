@@ -37,6 +37,9 @@ public class Experiment {
 
     private LocalDate endDate;
 
+    @Column(columnDefinition = "TEXT")
+    private String lessonsLearned;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "version_id", nullable = false)
     @JsonIgnoreProperties({"experiments", "idea", "hibernateLazyInitializer", "handler"})

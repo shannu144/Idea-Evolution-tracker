@@ -19,6 +19,23 @@ public class IdeaDTO {
     private boolean isBookmarked;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    // Advanced fields
+    private boolean isPublic;
+    private boolean isPinned;
+    private boolean isDeleted;
+    private String category;
+    private com.example.idea_evolution_tracker.model.IdeaPriority priority;
+    private com.example.idea_evolution_tracker.model.MaturityStage maturityStage;
+    private int progressPercentage;
+    
+    private String swotStrengths;
+    private String swotWeaknesses;
+    private String swotOpportunities;
+    private String swotThreats;
+    
+    private String riskAssessment;
+    private String estimatedEffort;
     
     // User info
     private Long userId;

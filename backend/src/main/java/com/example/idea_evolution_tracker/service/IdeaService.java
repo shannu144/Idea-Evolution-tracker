@@ -23,6 +23,7 @@ public class IdeaService {
     private final UserRepository userRepository;
     private final IdeaVersionRepository versionRepository;
     private final ExperimentRepository experimentRepository;
+    private final RewardService rewardService;
 
     @Transactional(readOnly = true)
     public Page<IdeaDTO> getIdeas(IdeaStatus status, String tag, Boolean bookmarked, String search, Pageable pageable) {
@@ -38,17 +39,30 @@ public class IdeaService {
     }
 
     @Transactional
-    public IdeaDTO createIdea(IdeaCreateRequest request) {
-        User user = userRepository.findById(request.getUserId())
+    public IdeaDTO createIdea(IdeaCreateRequest request, User authUser) {
+        User activeUser = authUser != null ? authUser : userRepository.findById(request.getUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id " + request.getUserId()));
 
         Idea idea = Idea.builder()
                 .title(request.getTitle())
                 .summary(request.getSummary())
-                .status(IdeaStatus.ACTIVE) // Default to ACTIVE status
+                .status(IdeaStatus.ACTIVE)
                 .tags(request.getTags())
                 .isBookmarked(false)
-                .user(user)
+                .isPublic(request.isPublic())
+                .isPinned(request.isPinned())
+                .isDeleted(false)
+                .category(request.getCategory())
+                .priority(request.getPriority() != null ? request.getPriority() : IdeaPriority.MEDIUM)
+                .maturityStage(request.getMaturityStage() != null ? request.getMaturityStage() : MaturityStage.CONCEPT)
+                .progressPercentage(10) // 10% progress on initial concept creation
+                .swotStrengths(request.getSwotStrengths())
+                .swotWeaknesses(request.getSwotWeaknesses())
+                .swotOpportunities(request.getSwotOpportunities())
+                .swotThreats(request.getSwotThreats())
+                .riskAssessment(request.getRiskAssessment())
+                .estimatedEffort(request.getEstimatedEffort())
+                .user(activeUser)
                 .build();
 
         Idea savedIdea = ideaRepository.save(idea);
@@ -65,11 +79,14 @@ public class IdeaService {
         versionRepository.save(v1);
         savedIdea.getVersions().add(v1);
 
+        // Award points & log activity
+        rewardService.rewardUserAction(activeUser, 20, "Conceived new idea: " + savedIdea.getTitle(), savedIdea);
+
         return convertToDTO(savedIdea, true);
     }
 
     @Transactional
-    public IdeaDTO evolveIdea(Long id, IdeaVersionRequest request) {
+    public IdeaDTO evolveIdea(Long id, IdeaVersionRequest request, User authUser) {
         Idea idea = ideaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Idea not found with id " + id));
 
@@ -90,6 +107,10 @@ public class IdeaService {
         versionRepository.save(newVersion);
         idea.getVersions().add(newVersion);
         ideaRepository.save(idea); // Updates updatedAt via @PreUpdate
+
+        // Award points & log activity
+        User activeUser = authUser != null ? authUser : idea.getUser();
+        rewardService.rewardUserAction(activeUser, 15, "Evolved idea: " + idea.getTitle() + " to v" + newVersion.getVersionNumber(), idea);
 
         return convertToDTO(idea, true);
     }
@@ -127,21 +148,45 @@ public class IdeaService {
     }
 
     @Transactional
-    public void deleteIdea(Long id) {
+    public void deleteIdea(Long id, User authUser) {
         Idea idea = ideaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Idea not found with id " + id));
-        ideaRepository.delete(idea);
+        idea.setDeleted(true);
+        ideaRepository.save(idea);
+
+        // Audit Log
+        User activeUser = authUser != null ? authUser : idea.getUser();
+        rewardService.logActionWithoutPoints(activeUser, "Moved idea to recycle bin: " + idea.getTitle(), idea);
     }
 
     @Transactional
-    public IdeaDTO updateIdeaMetadata(Long id, String title, String summary, IdeaStatus status, String tags) {
+    public IdeaDTO updateIdea(Long id, IdeaDTO dto, User authUser) {
         Idea idea = ideaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Idea not found with id " + id));
-        idea.setTitle(title);
-        idea.setSummary(summary);
-        idea.setStatus(status);
-        idea.setTags(tags);
+
+        idea.setTitle(dto.getTitle());
+        idea.setSummary(dto.getSummary());
+        idea.setStatus(dto.getStatus());
+        idea.setTags(dto.getTags());
+        idea.setCategory(dto.getCategory());
+        idea.setPriority(dto.getPriority() != null ? dto.getPriority() : idea.getPriority());
+        idea.setMaturityStage(dto.getMaturityStage() != null ? dto.getMaturityStage() : idea.getMaturityStage());
+        idea.setProgressPercentage(dto.getProgressPercentage());
+        idea.setSwotStrengths(dto.getSwotStrengths());
+        idea.setSwotWeaknesses(dto.getSwotWeaknesses());
+        idea.setSwotOpportunities(dto.getSwotOpportunities());
+        idea.setSwotThreats(dto.getSwotThreats());
+        idea.setRiskAssessment(dto.getRiskAssessment());
+        idea.setEstimatedEffort(dto.getEstimatedEffort());
+        idea.setPublic(dto.isPublic());
+        idea.setPinned(dto.isPinned());
+
         Idea savedIdea = ideaRepository.save(idea);
+
+        // Audit Log
+        User activeUser = authUser != null ? authUser : idea.getUser();
+        rewardService.logActionWithoutPoints(activeUser, "Updated parameters for idea: " + savedIdea.getTitle(), savedIdea);
+
         return convertToDTO(savedIdea, true);
     }
 
@@ -221,6 +266,74 @@ public class IdeaService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional
+    public IdeaDTO restoreVersion(Long ideaId, int versionNumber, User authUser) {
+        Idea idea = ideaRepository.findById(ideaId)
+                .orElseThrow(() -> new ResourceNotFoundException("Idea not found with id " + ideaId));
+
+        IdeaVersion sourceVersion = idea.getVersions().stream()
+                .filter(v -> v.getVersionNumber() == versionNumber)
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Version " + versionNumber + " not found"));
+
+        int latestVersionNum = idea.getVersions().stream()
+                .mapToInt(IdeaVersion::getVersionNumber)
+                .max()
+                .orElse(0);
+
+        IdeaVersion restoredVersion = IdeaVersion.builder()
+                .versionNumber(latestVersionNum + 1)
+                .description(sourceVersion.getDescription())
+                .confidenceScore(sourceVersion.getConfidenceScore())
+                .changeLog("Restored from Version v" + versionNumber)
+                .idea(idea)
+                .build();
+
+        versionRepository.save(restoredVersion);
+        idea.getVersions().add(restoredVersion);
+        Idea savedIdea = ideaRepository.save(idea);
+
+        // Award points & log activity
+        User activeUser = authUser != null ? authUser : idea.getUser();
+        rewardService.rewardUserAction(activeUser, 10, "Restored version v" + versionNumber + " of idea: " + idea.getTitle(), idea);
+
+        return convertToDTO(savedIdea, true);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<IdeaDTO> getRecycleBin(Pageable pageable) {
+        return ideaRepository.findRecycleBin(pageable).map(idea -> convertToDTO(idea, false));
+    }
+
+    @Transactional
+    public IdeaDTO restoreFromRecycleBin(Long id, User authUser) {
+        Idea idea = ideaRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Idea not found with id " + id));
+        idea.setDeleted(false);
+        Idea savedIdea = ideaRepository.save(idea);
+
+        // Log action
+        User activeUser = authUser != null ? authUser : idea.getUser();
+        rewardService.logActionWithoutPoints(activeUser, "Restored idea from recycle bin: " + idea.getTitle(), idea);
+
+        return convertToDTO(savedIdea, true);
+    }
+
+    @Transactional
+    public void purgeIdea(Long id, User authUser) {
+        Idea idea = ideaRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Idea not found with id " + id));
+        if (!idea.isDeleted()) {
+            throw new IllegalArgumentException("Can only permanently purge soft-deleted ideas.");
+        }
+        ideaRepository.delete(idea);
+
+        // Log action
+        if (authUser != null) {
+            rewardService.logActionWithoutPoints(authUser, "Permanently purged idea: " + idea.getTitle(), null);
+        }
+    }
+
     @Transactional(readOnly = true)
     public String exportIdeasToCSV() {
         List<Idea> ideas = ideaRepository.findAll();
@@ -278,6 +391,19 @@ public class IdeaService {
                 .status(idea.getStatus())
                 .tags(idea.getTags())
                 .isBookmarked(idea.isBookmarked())
+                .isPublic(idea.isPublic())
+                .isPinned(idea.isPinned())
+                .isDeleted(idea.isDeleted())
+                .category(idea.getCategory())
+                .priority(idea.getPriority())
+                .maturityStage(idea.getMaturityStage())
+                .progressPercentage(idea.getProgressPercentage())
+                .swotStrengths(idea.getSwotStrengths())
+                .swotWeaknesses(idea.getSwotWeaknesses())
+                .swotOpportunities(idea.getSwotOpportunities())
+                .swotThreats(idea.getSwotThreats())
+                .riskAssessment(idea.getRiskAssessment())
+                .estimatedEffort(idea.getEstimatedEffort())
                 .createdAt(idea.getCreatedAt())
                 .updatedAt(idea.getUpdatedAt())
                 .userId(idea.getUser().getId())

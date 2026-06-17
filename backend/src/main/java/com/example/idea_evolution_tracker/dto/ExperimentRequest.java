@@ -25,4 +25,6 @@ public class ExperimentRequest {
     private LocalDate startDate;
 
     private LocalDate endDate;
+
+    private String lessonsLearned;
 }

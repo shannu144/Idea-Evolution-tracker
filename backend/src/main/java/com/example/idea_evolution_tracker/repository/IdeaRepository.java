@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 public interface IdeaRepository extends JpaRepository<Idea, Long> {
 
     @Query("SELECT DISTINCT i FROM Idea i LEFT JOIN i.versions v WHERE " +
+           "i.isDeleted = false AND " +
            "(:status IS NULL OR i.status = :status) AND " +
            "(:tag IS NULL OR i.tags LIKE %:tag%) AND " +
            "(:bookmarked IS NULL OR i.isBookmarked = :bookmarked) AND " +
@@ -25,4 +26,9 @@ public interface IdeaRepository extends JpaRepository<Idea, Long> {
                                @Param("bookmarked") Boolean bookmarked,
                                @Param("search") String search,
                                Pageable pageable);
+
+    @Query("SELECT i FROM Idea i WHERE i.isDeleted = true")
+    Page<Idea> findRecycleBin(Pageable pageable);
+
+    java.util.List<Idea> findByIsDeletedTrueAndUpdatedAtBefore(java.time.LocalDateTime cutoff);
 }

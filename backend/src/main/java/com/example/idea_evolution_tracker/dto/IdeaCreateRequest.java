@@ -29,4 +29,20 @@ public class IdeaCreateRequest {
 
     @NotNull(message = "User ID is required")
     private Long userId;
+
+    private String category;
+    private com.example.idea_evolution_tracker.model.IdeaPriority priority;
+    private com.example.idea_evolution_tracker.model.MaturityStage maturityStage;
+    private String estimatedEffort;
+
+    private String swotStrengths;
+    private String swotWeaknesses;
+    private String swotOpportunities;
+    private String swotThreats;
+    private String riskAssessment;
+
+    @Builder.Default
+    private boolean isPublic = true;
+    @Builder.Default
+    private boolean isPinned = false;
 }
